@@ -215,11 +215,23 @@ class LoginManager:
                     captcha_info.get("prompt", ""),
                 )
                 self.tencent_captcha.capture_state(driver, "after_submit_password_login_tencent_captcha")
-                if captcha_info.get("mode") == "point_click" and self.tencent_captcha.solve_point_click_captcha(driver):
-                    return True
+                if captcha_info.get("mode") == "point_click":
+                    solver_mode = os.getenv("CAPTCHA_SOLVER", "local").strip().lower()
+                    if solver_mode == "llm":
+                        try:
+                            from captcha_solver.browser_llm import solve_captcha_in_browser
+                            if solve_captcha_in_browser(driver, max_retries=3, timeout=15):
+                                return True
+                            logging.info("LLM captcha solver did not complete login.")
+                        except Exception as exc:
+                            logging.error("LLM captcha solver error: %s; trying local solver.", exc)
+                            if self.tencent_captcha.solve_point_click_captcha(driver):
+                                return True
+                    elif self.tencent_captcha.solve_point_click_captcha(driver):
+                        return True
                 if not allow_fallback:
                     return False
-                logging.info("Tencent captcha local solver did not complete login. Switch to QR-code login fallback.")
+                logging.info("Tencent captcha solver did not complete login. Switch to QR-code login fallback.")
                 return self._fallback_login(driver)
             if self._confirm_login_success(driver):
                 return True
